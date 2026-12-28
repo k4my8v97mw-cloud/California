@@ -98,8 +98,39 @@ input[type=text]{width:100%;border:1.5px solid var(--line);border-radius:13px;pa
 const KEY='californiaAdventure2027_v2';
 const defaultState=()=>({active:0,profiles:[{name:'Explorer 1',xp:0,stars:{},done:{}},{name:'Explorer 2',xp:0,stars:{},done:{}}],team:{xp:0,quests:{},badges:[]},trip:{},hearts:5});
 let state=load();
-function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.profiles?.length===2)return x}catch(e){}return defaultState()}
-function save(){localStorage.setItem(KEY,JSON.stringify(state));renderAll()}
+function load(){
+  const base=defaultState();
+  try{
+    const x=JSON.parse(localStorage.getItem(KEY)||"null");
+    if(!x||!Array.isArray(x.profiles)||x.profiles.length!==2)return base;
+    return {
+      active:Number.isInteger(x.active)&&x.active>=0&&x.active<2?x.active:0,
+      profiles:x.profiles.map((p,i)=>({
+        name:typeof p?.name==="string"&&p.name.trim()?p.name:base.profiles[i].name,
+        xp:Number.isFinite(p?.xp)?p.xp:0,
+        stars:p?.stars&&typeof p.stars==="object"?p.stars:{},
+        done:p?.done&&typeof p.done==="object"?p.done:{}
+      })),
+      team:{
+        xp:Number.isFinite(x.team?.xp)?x.team.xp:0,
+        quests:x.team?.quests&&typeof x.team.quests==="object"?x.team.quests:{},
+        badges:Array.isArray(x.team?.badges)?x.team.badges:[]
+      },
+      trip:x.trip&&typeof x.trip==="object"?x.trip:{},
+      hearts:Number.isFinite(x.hearts)?x.hearts:5
+    };
+  }catch(e){return base}
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state));}
+  catch(e){showStorageWarning();}
+  renderAll();
+}
+function showStorageWarning(){
+  let n=document.getElementById("storageWarning");
+  if(!n){n=document.createElement("div");n.id="storageWarning";n.style.cssText="position:fixed;z-index:99;left:12px;right:12px;bottom:84px;background:#fff0d9;color:#65451d;border:1px solid #e8c98f;border-radius:14px;padding:12px;font:700 13px system-ui;box-shadow:0 5px 20px #0002";document.body.appendChild(n);}
+  n.textContent="Speichern im Browser ist gerade nicht verfügbar. Bitte öffne die App direkt in Safari und nicht in einer Vorschau.";
+}
 const lessons=[
 {id:'airport',title:'Airport Academy',sub:'Flughafen, Einreise & LAX',icon:'✈️',q:[
 ['Was bedeutet „baggage claim“?',['Gepäckausgabe','Sicherheitskontrolle','Boarding-Gate','Check-in-Schalter'],0,'Baggage claim ist der Bereich, in dem ihr euer aufgegebenes Gepäck abholt.'],
@@ -151,6 +182,22 @@ function nextQuestion(){quiz.index++;quiz.locked=false;if(quiz.index<quiz.questi
 function finishQuiz(){let total=quiz.questions.length,ratio=quiz.correct/total,stars=ratio>=.99?3:ratio>=.66?2:ratio>=.33?1:0,xp=quiz.correct*10+(stars*5);let p=active();p.xp+=xp;state.team.xp+=xp;if(quiz.kind==='lesson'){p.done[quiz.id]=true;p.stars[quiz.id]=Math.max(p.stars[quiz.id]||0,stars)}else if(quiz.id==='english')state.team.quests.englishRounds=(state.team.quests.englishRounds||0)+1;save();openModal(`<div style="text-align:center"><div style="font-size:48px">🏆</div><h2>Challenge geschafft!</h2><p>${quiz.correct} von ${total} richtig beantwortet.</p><div style="font-size:30px;color:#edae37">${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div><p><b>+${xp} XP</b> für ${p.name}<br><b>+${xp} Team-XP</b> für euch beide</p><button class="btn" onclick="closeModal()">Weiter geht's!</button></div>`)}
 function claimQuest(id){let q=teamQuestDefs.find(x=>x.id===id);if(!q||state.team.quests['claimed_'+id]||teamQuestProgress(q)<q.goal)return;state.team.quests['claimed_'+id]=true;state.team.xp+=q.reward;state.team.badges.push(id);save()}
 function resetConfirm(){openModal(`<h2>Spielstand zurücksetzen?</h2><p>Das löscht beide Profile, Teamfortschritt und Checkliste auf diesem Gerät.</p><button class="btn secondary" onclick="closeModal()">Abbrechen</button> <button class="btn" onclick="state=defaultState();save();closeModal()">Zurücksetzen</button>`)}
-renderAll();
+// Explicitly expose inline-action functions for Safari and embedded browsers.
+Object.assign(window,{
+  show,closeModal,switchProfile,renameProfile,toggleTrip,startLesson,startGame,
+  chooseAnswer,nextQuestion,claimQuest,resetConfirm
+});
+window.addEventListener("error",function(ev){
+  let n=document.getElementById("runtimeWarning");
+  if(!n){n=document.createElement("div");n.id="runtimeWarning";n.style.cssText="position:fixed;z-index:100;left:12px;right:12px;top:82px;background:#fff0ed;color:#8b3027;border:1px solid #e7a69d;border-radius:14px;padding:12px;font:700 12px system-ui;box-shadow:0 5px 20px #0002";document.body.appendChild(n);}
+  n.textContent="Ein App-Fehler ist aufgetreten: "+(ev.message||"Unbekannter Fehler");
+});
+try{renderAll();}catch(err){
+  console.error("California Adventure startup error:",err);
+  const warning=document.createElement("div");
+  warning.style.cssText="margin:12px;padding:14px;border-radius:14px;background:#fff0ed;color:#8b3027;font:700 13px system-ui";
+  warning.textContent="Die App konnte den gespeicherten Spielstand nicht laden. Bitte Browserdaten für diese Website prüfen oder den Spielstand zurücksetzen.";
+  document.querySelector("main").prepend(warning);
+}
 </script>
 </body></html>
